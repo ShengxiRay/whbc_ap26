@@ -83,44 +83,93 @@
     const table = document.getElementById('targetTable');
     const headerRow = document.getElementById('headerRow');
     const tbody = table.querySelector('tbody');
-
-    // 增加行
+    
+    // 页面加载完成后，尝试恢复数据
+    window.onload = () => {
+        loadData();
+        // 监听输入框变化，实时保存
+        tbody.addEventListener('input', saveData);
+    };
+    
+    // --- 基础操作函数 ---
+    
     function addRow() {
         const row = tbody.insertRow(-1);
-        const colCount = headerRow.cells.length;
-        for (let i = 0; i < colCount; i++) {
+        for (let i = 0; i < headerRow.cells.length; i++) {
             const cell = row.insertCell(i);
             cell.innerHTML = '<input type="text" placeholder="...">';
         }
+        saveData(); // 结构变化也要保存
     }
-
-    // 增加列
+    
     function addCol() {
         const newColIdx = headerRow.cells.length;
         const th = document.createElement('th');
         th.innerHTML = `新列 <div class="cell-ops"><button onclick="deleteCol(${newColIdx})" class="btn-del">删除</button></div>`;
         headerRow.appendChild(th);
-
+    
         Array.from(tbody.rows).forEach(row => {
             const cell = row.insertCell(-1);
             cell.innerHTML = '<input type="text" placeholder="...">';
         });
+        saveData();
     }
-
-    // 删除列
+    
     function deleteCol(index) {
-        if (headerRow.cells.length <= 1) return alert("至少保留一列");
+        if (headerRow.cells.length <= 1) return;
         headerRow.deleteCell(index);
         Array.from(tbody.rows).forEach(row => row.deleteCell(index));
         refreshHeaders();
+        saveData();
     }
-
+    
     function refreshHeaders() {
         Array.from(headerRow.cells).forEach((cell, idx) => {
             const title = cell.innerText.split(' ')[0];
             cell.innerHTML = `${title} <div class="cell-ops"><button onclick="deleteCol(${idx})" class="btn-del">删除</button></div>`;
         });
     }
+    
+    // --- 存储逻辑核心 ---
+    
+    // 1. 保存数据到 localStorage
+    function saveData() {
+        const storageData = {
+            headers: Array.from(headerRow.cells).map(cell => cell.innerText.split(' ')[0]),
+            rows: Array.from(tbody.rows).map(row => 
+                Array.from(row.querySelectorAll('input')).map(input => input.value)
+            )
+        };
+        // 将对象转为 JSON 字符串存储
+        localStorage.setItem('admissionTableData', JSON.stringify(storageData));
+    }
+    
+    // 2. 从 localStorage 读取并渲染
+    function loadData() {
+        const saved = localStorage.getItem('admissionTableData');
+        if (!saved) return; // 如果没数据则保持默认
+    
+        const { headers, rows } = JSON.parse(saved);
+    
+        // 重建表头
+        headerRow.innerHTML = '';
+        headers.forEach((h, idx) => {
+            const th = document.createElement('th');
+            th.innerHTML = `${h} <div class="cell-ops"><button onclick="deleteCol(${idx})" class="btn-del">删除</button></div>`;
+            headerRow.appendChild(th);
+        });
+    
+        // 重建行
+        tbody.innerHTML = '';
+        rows.forEach(rowData => {
+            const tr = tbody.insertRow(-1);
+            rowData.forEach(val => {
+                const td = tr.insertCell(-1);
+                td.innerHTML = `<input type="text" value="${val}">`;
+            });
+        });
+    }
+
 
     // --- 核心功能：导出 Excel ---
     function exportToExcel() {
