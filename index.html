@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>动态学生录取表编辑器 - 带导出功能</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: "Microsoft YaHei", sans-serif; padding: 20px; background-color: #f4f7f6; }
+        .container { max-width: 1100px; margin: auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        h2 { text-align: center; color: #2c3e50; margin-bottom: 25px; }
+        
+        /* 顶部控制栏 */
+        .controls { margin-bottom: 20px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+        button { 
+            padding: 8px 16px; cursor: pointer; border-radius: 6px; border: 1px solid #dcdfe6;
+            background: #fff; transition: all 0.2s; font-size: 14px;
+        }
+        button:hover { background: #f5f7fa; border-color: #409eff; color: #409eff; }
+        
+        .btn-add { background-color: #67c23a; color: white; border: none; }
+        .btn-add:hover { background-color: #85ce61; color: white; }
+        
+        .btn-export { background-color: #409eff; color: white; border: none; }
+        .btn-export:hover { background-color: #66b1ff; color: white; }
+
+        /* 表格样式 */
+        table { width: 100%; border-collapse: collapse; border: 1px solid #ebeef5; }
+        th, td { border: 1px solid #ebeef5; padding: 12px; text-align: left; position: relative; }
+        th { background-color: #f8f9fb; color: #606266; font-weight: 600; }
+        
+        input { width: 100%; border: 1px solid transparent; outline: none; background: transparent; padding: 4px; border-radius: 4px; }
+        input:focus { border-color: #409eff; background-color: #fff; }
+
+        /* 悬停操作 */
+        .cell-ops { display: none; position: absolute; right: 5px; top: 5px; z-index: 10; }
+        th:hover .cell-ops, td:hover .cell-ops { display: block; }
+        .btn-del { padding: 2px 6px; font-size: 11px; color: #f56c6c; border-color: #fbc4c4; }
+        .btn-del:hover { background-color: #f56c6c; color: white; }
+        
+        .tip { color: #909399; font-size: 13px; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>学生录取信息管理系统</h2>
+
+    <div class="controls">
+        <button class="btn-add" onclick="addRow()">+ 新增行</button>
+        <button class="btn-add" onclick="addCol()">+ 新增列</button>
+        <div style="flex-grow: 1;"></div>
+        <button class="btn-export" onclick="exportToExcel()">📥 保存为 Excel</button>
+    </div>
+
+    <table id="targetTable">
+        <thead>
+            <tr id="headerRow">
+                <th>学生姓名 <div class="cell-ops"><button onclick="deleteCol(0)" class="btn-del">删除</button></div></th>
+                <th>国家/地区 <div class="cell-ops"><button onclick="deleteCol(1)" class="btn-del">删除</button></div></th>
+                <th>录取大学 <div class="cell-ops"><button onclick="deleteCol(2)" class="btn-del">删除</button></div></th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><input type="text" value="张同学"></td>
+                <td><input type="text" value="美国"></td>
+                <td><input type="text" value="加州大学圣地亚哥分校"></td>
+            </tr>
+            <tr>
+                <td><input type="text" value="罗同学"></td>
+                <td><input type="text" value="加拿大"></td>
+                <td><input type="text" value="多伦多大学"></td>
+            </tr>
+        </tbody>
+    </table>
+    
+    <div class="tip">
+        * <strong>操作指引：</strong> 直接点击单元格即可编辑。鼠标悬停在表头可以删除整列。
+    </div>
+</div>
+
+<script>
+    const table = document.getElementById('targetTable');
+    const headerRow = document.getElementById('headerRow');
+    const tbody = table.querySelector('tbody');
+
+    // 增加行
+    function addRow() {
+        const row = tbody.insertRow(-1);
+        const colCount = headerRow.cells.length;
+        for (let i = 0; i < colCount; i++) {
+            const cell = row.insertCell(i);
+            cell.innerHTML = '<input type="text" placeholder="...">';
+        }
+    }
+
+    // 增加列
+    function addCol() {
+        const newColIdx = headerRow.cells.length;
+        const th = document.createElement('th');
+        th.innerHTML = `新列 <div class="cell-ops"><button onclick="deleteCol(${newColIdx})" class="btn-del">删除</button></div>`;
+        headerRow.appendChild(th);
+
+        Array.from(tbody.rows).forEach(row => {
+            const cell = row.insertCell(-1);
+            cell.innerHTML = '<input type="text" placeholder="...">';
+        });
+    }
+
+    // 删除列
+    function deleteCol(index) {
+        if (headerRow.cells.length <= 1) return alert("至少保留一列");
+        headerRow.deleteCell(index);
+        Array.from(tbody.rows).forEach(row => row.deleteCell(index));
+        refreshHeaders();
+    }
+
+    function refreshHeaders() {
+        Array.from(headerRow.cells).forEach((cell, idx) => {
+            const title = cell.innerText.split(' ')[0];
+            cell.innerHTML = `${title} <div class="cell-ops"><button onclick="deleteCol(${idx})" class="btn-del">删除</button></div>`;
+        });
+    }
+
+    // --- 核心功能：导出 Excel ---
+    function exportToExcel() {
+        // 1. 提取数据（因为数据在 input 里，不能直接用 table_to_book）
+        const data = [];
+        
+        // 提取表头
+        const headers = Array.from(headerRow.cells).map(cell => cell.innerText.split(' ')[0]);
+        data.push(headers);
+
+        // 提取行数据
+        Array.from(tbody.rows).forEach(row => {
+            const rowData = Array.from(row.querySelectorAll('input')).map(input => input.value);
+            data.push(rowData);
+        });
+
+        // 2. 使用 SheetJS 创建工作簿
+        const ws = XLSX.utils.aoa_to_sheet(data);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "录取名单");
+
+        // 3. 触发下载
+        const fileName = `学生录取表_${new Date().toLocaleDateString()}.xlsx`;
+        XLSX.writeFile(wb, fileName);
+    }
+</script>
+
+</body>
+</html>
